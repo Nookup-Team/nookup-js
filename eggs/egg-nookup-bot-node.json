@@ -1,0 +1,103 @@
+{
+    "_comment": "Nookup Node.js bot egg for Pterodactyl",
+    "meta": {
+        "version": "PTDL_v2",
+        "update_url": "https://nookup.me/portal/eggs/egg-nookup-bot-node.json"
+    },
+    "exported_at": "2026-12-26T12:00:00+01:00",
+    "name": "Nookup bot (Node.js)",
+    "author": "noreply@nookup.me",
+    "description": "Runs a Nookup bot written in JavaScript. ffmpeg is included for calls. 256 MB of memory and 1 GB of disk are enough for most bots.",
+    "features": null,
+    "docker_images": {
+        "Node.js 24": "ghcr.io/ptero-eggs/yolks:nodejs_24",
+        "Node.js 22": "ghcr.io/ptero-eggs/yolks:nodejs_22"
+    },
+    "file_denylist": [],
+    "startup": "if [[ -d .git ]] && [[ \"{{AUTO_UPDATE}}\" == \"1\" ]]; then git pull --ff-only; fi; if [[ -f package.json ]]; then npm install --no-audit --no-fund --no-update-notifier --no-progress --loglevel=error; fi; if [[ \"{{AUTO_UPDATE}}\" == \"1\" ]] && [[ ! -d .git ]]; then npm update --no-audit --no-fund --no-update-notifier --no-progress --loglevel=error; fi; exec node \"{{BOT_FILE}}\"",
+    "config": {
+        "files": "{}",
+        "startup": "{\"done\": \"[nookup] Connected as\"}",
+        "logs": "{}",
+        "stop": "^C"
+    },
+    "scripts": {
+        "installation": {
+            "script": "#!/bin/bash\n# Installs a Nookup bot in /mnt/server: clones a Git repository, or writes a small bot to start from.\nset -e\nexport DEBIAN_FRONTEND=noninteractive\napt-get update -qq\napt-get install -y -qq git ca-certificates >/dev/null\nmkdir -p /mnt/server\ncd /mnt/server\nexport HOME=/mnt/server\ngit config --global --add safe.directory /mnt/server\n\n# The access token stays in the variables of the server: it is never written in the files.\nlogin() {\n    git config --\"$1\" credential.helper '!f() { echo \"username=${GIT_USERNAME:-git}\"; echo \"password=${GIT_TOKEN}\"; }; f'\n}\n\nif [ -n \"${GIT_ADDRESS}\" ]; then\n    case \"${GIT_ADDRESS}\" in\n        https://*) ;;\n        *) echo \"The repository address must start with https://\"; exit 1 ;;\n    esac\n    if [ -d .git ]; then\n        echo \"Updating the existing repository\"\n        if [ -n \"${GIT_TOKEN}\" ]; then login local; fi\n        git pull --ff-only\n    elif [ -f package.json ] || [ -f \"${BOT_FILE:-bot.js}\" ]; then\n        echo \"This server already holds a bot. Empty it first to install another one.\"\n        exit 1\n    else\n        if [ -n \"${GIT_TOKEN}\" ]; then login global; fi\n        git clone ${GIT_BRANCH:+--branch \"${GIT_BRANCH}\"} -- \"${GIT_ADDRESS}\" /tmp/bot\n        cp -a /tmp/bot/. /mnt/server/\n        if [ -n \"${GIT_TOKEN}\" ]; then login local; fi\n    fi\nelif [ -f package.json ] || [ -f \"${BOT_FILE:-bot.js}\" ]; then\n    echo \"A bot is already here: nothing was changed.\"\nelse\n    echo \"Writing a small bot to start from\"\n    printf '{\\n  \"type\": \"module\",\\n  \"dependencies\": {\\n    \"nookup\": \"latest\"\\n  }\\n}\\n' > package.json\n    mkdir -p \"$(dirname \"${BOT_FILE:-bot.js}\")\"\n    cat > \"${BOT_FILE:-bot.js}\" <<'END'\nimport { Bot, Permission } from \"nookup\";\n\nconst bot = Bot.fromEnv();\nbot.permissions(Permission.SendMessages);\n\nbot.command(\"ping\", async (ctx) => {\n  await ctx.reply(\"Pong!\");\n});\n\nbot.slash(\"hello\", \"Says hello\", async (ctx) => {\n  await ctx.reply(`Hello ${ctx.author.name}!`);\n});\n\nbot.run();\nEND\nfi\necho \"Installed. The modules of package.json are installed at each start.\"\n",
+            "container": "ghcr.io/ptero-eggs/installers:debian",
+            "entrypoint": "bash"
+        }
+    },
+    "variables": [
+        {
+            "name": "Bot token",
+            "description": "The token shown by the Nookup developer portal, in the Bot page of your app. Never share it.",
+            "env_variable": "NOOKUP_TOKEN",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:200",
+            "field_type": "text"
+        },
+        {
+            "name": "Bot file",
+            "description": "The file that starts the bot.",
+            "env_variable": "BOT_FILE",
+            "default_value": "bot.js",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:100|regex:/^[A-Za-z0-9_.\\/-]+\\.[cm]?[jt]s$/",
+            "field_type": "text"
+        },
+        {
+            "name": "Git repository",
+            "description": "HTTPS address of the repository of your bot. Leave it empty to start from a small example.",
+            "env_variable": "GIT_ADDRESS",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:300",
+            "field_type": "text"
+        },
+        {
+            "name": "Git branch",
+            "description": "Leave it empty for the default branch.",
+            "env_variable": "GIT_BRANCH",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:100",
+            "field_type": "text"
+        },
+        {
+            "name": "Update at startup",
+            "description": "1 to get the latest version of the repository at each start, or of the nookup module if there is no repository. 0 otherwise.",
+            "env_variable": "AUTO_UPDATE",
+            "default_value": "1",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|boolean",
+            "field_type": "text"
+        },
+        {
+            "name": "Git username",
+            "description": "Only for a private repository.",
+            "env_variable": "GIT_USERNAME",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:100",
+            "field_type": "text"
+        },
+        {
+            "name": "Git access token",
+            "description": "Only for a private repository. A token that can only read this repository is enough.",
+            "env_variable": "GIT_TOKEN",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:300",
+            "field_type": "text"
+        }
+    ]
+}
