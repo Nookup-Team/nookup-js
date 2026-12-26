@@ -46,7 +46,7 @@ You can also write `NOOKUP_TOKEN=…` in a `.env` file in the folder where you s
 | Microphone and headset | `call.setMuted(true)`, `call.setDeafened(true)`, `ctx.joinCall({ deafened: true })` |
 | Hearing people | `for await (const voice of call.listen())`, for bots verified by Nookup |
 | Screen sharing | `await call.shareScreen("film.mp4")` |
-| Rooms | `await call.walkTo(700, 850)`, `call.setScene(Scene.ExecutiveDecisions)`, `call.speakerPlay(track)`, `call.kick(user)` |
+| Rooms | `await call.walkTo(700, 850)`, `call.setScene(Scene.ExecutiveDecisions)`, `call.speakerPlay(track)`, `await call.speakerLive("My radio", "https://…")`, `call.kick(user)` |
 
 Durations are in seconds, dates in milliseconds since 1970.
 
