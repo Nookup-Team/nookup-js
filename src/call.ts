@@ -301,6 +301,8 @@ export class Call {
   readonly #canListen: boolean;
   #chief: number;
   #managers: Set<number>;
+  /** The room chief said no since the bot joined. */
+  #refused = false;
   #scene: Scene;
   #music: Music | null;
   /** Chosen by the room chief. By default, from 5 people. */
@@ -425,10 +427,14 @@ export class Call {
       case "chief":
         this.#chief = m.id ?? 0;
         return;
+      case "manager_refused":
+        this.#refused = true;
+        return this.#tell({ name: "manager", manager: false });
       case "managers": {
         const before = this.#managers.has(this.#account);
         this.#managers = new Set(m.ids ?? []);
         const manager = this.#managers.has(this.#account);
+        this.#refused = before && !manager;
         if (manager !== before) this.#tell({ name: "manager", manager });
         return;
       }
@@ -831,6 +837,22 @@ export class Call {
     this.#say(m);
   }
 
+  /**
+   * Waits for the room chief to answer. When a bot with `Permission.ManageRooms` joins, Nookup asks the chief by itself.
+   * False if the chief refuses, if the call ends or if nobody answers within `seconds`.
+   */
+  async waitForRoom(seconds = 60): Promise<boolean> {
+    this.#http.need(Permission.ManageRooms);
+    const news = this.events(), timer = setTimeout(() => news.close(), seconds * 1000);
+    try {
+      if (!this.canManageRoom && !this.#refused) for await (const _ of news) if (this.canManageRoom || this.#refused) break;
+    } finally {
+      clearTimeout(timer);
+      this.#events.delete(news);
+    }
+    return this.canManageRoom && !this.isClosed;
+  }
+
   /** Removes someone from the call. Room managers only, and never the room chief. The person can come back. */
   kick(user: Who): void {
     const peer = this.#find(user);
@@ -869,6 +891,45 @@ export class Call {
   speakerPlay(track: Track | BuiltinTrack): void {
     const src = "src" in track ? track.src : `/api/music/${track.id}`;
     this.#manage({ t: "music", m: { track: { src, name: track.name, id: track.id }, playing: true, loop: false, pos: 0, vol: this.#music?.volume ?? 0.6 } });
+  }
+
+  /**
+   * Plays a sound live on the speaker of the room, such as an online radio: people hear it from the speaker, which shows `name`.
+   * Room managers only.
+   *
+   * It takes the place of `play`: a bot plays one sound at a time. The sound stops when something else is put on the speaker,
+   * and the speaker stops when the sound ends. The room chief can pause it and change its volume.
+   */
+  async speakerLive(name: string, audio: Audio | string): Promise<Playback> {
+    this.#http.need(Permission.ManageRooms);
+    if (!this.canManageRoom) throw new NotRoomManager();
+    const playback = await this.play(audio), news = this.events();
+    try {
+      this.#manage({ t: "music", m: { track: { src: "live", name, id: "" }, playing: true, loop: false, pos: 0, vol: this.#music?.volume ?? 0.6 } });
+    } catch (e) {
+      this.#events.delete(news);
+      playback.stop();
+      throw e;
+    }
+    this.#spawn(this.#followLive(playback, news));
+    return playback;
+  }
+
+  async #followLive(playback: Playback, news: Stream<CallEvent>): Promise<void> {
+    let started = false;
+    void playback.finished().then(() => news.close());
+    for await (const e of news) {
+      if (playback.isDone) break;
+      if (e.name !== "speaker") continue;
+      if (this.#music?.src === "live") started = true;
+      else if (started) {
+        if (this.#playing === playback) playback.stop();
+        break;
+      }
+    }
+    this.#events.delete(news);
+    // Another sound may already have taken its place.
+    if (this.#playing === playback && !this.isClosed && this.#music?.src === "live" && this.canManageRoom) this.speakerStop();
   }
 
   #speakerChange(changes: Partial<Speaker>): void {
