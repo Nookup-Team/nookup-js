@@ -104,6 +104,8 @@ export type CallEvent =
   | { name: "scene"; scene: Scene }
   /** Null when the speaker stops. */
   | { name: "speaker"; speaker: Speaker | null }
+  /** During `speakerLive`, the room chief pressed next (`forward`) or previous. The bot chooses what to play. */
+  | { name: "skip"; forward: boolean }
   /** The room chief allowed the bot to manage the room, or no longer does. */
   | { name: "manager"; manager: boolean }
   | { name: "closed" };
@@ -427,6 +429,8 @@ export class Call {
       case "chief":
         this.#chief = m.id ?? 0;
         return;
+      case "skip":
+        return this.#tell({ name: "skip", forward: m.forward === true });
       case "manager_refused":
         this.#refused = true;
         return this.#tell({ name: "manager", manager: false });
