@@ -122,13 +122,17 @@ export class GroupRef {
    *
    * With `deafened`, the bot comes in with its headset off: it hears nothing until `call.setDeafened(false)`,
    * and people in the call are told that it listens only then.
+   *
+   * With `speakerOnly`, the bot comes in only to use the speaker of the room: it takes no seat and is not shown
+   * in the room. It hears nothing, and only what it plays with `call.speakerLive` is heard. Needs ManageRooms.
+   * If the bot is already in the call, it stays as it is.
    */
-  async joinCall(options: { deafened?: boolean } = {}): Promise<Call> {
+  async joinCall(options: { deafened?: boolean; speakerOnly?: boolean } = {}): Promise<Call> {
     const { calls, joining, http } = this.client;
     if (this.call) return this.call;
     let entering = joining.get(this.groupId);
     if (!entering) {
-      entering = Call.join(http, this.groupId, options.deafened).finally(() => joining.delete(this.groupId));
+      entering = Call.join(http, this.groupId, options.deafened, options.speakerOnly).finally(() => joining.delete(this.groupId));
       joining.set(this.groupId, entering);
     }
     const call = await entering;

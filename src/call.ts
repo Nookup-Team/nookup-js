@@ -316,13 +316,14 @@ export class Call {
   readonly #ears = new Map<number, Decoder>();
   readonly #screenEars = new Map<number, Decoder>();
   #video: Promise<Line> | null = null;
+  readonly #seated: boolean;
   #playing: Playback | null = null;
   #sharing: ScreenShare | null = null;
   readonly #ending = new Ending();
   readonly #tasks = new Set<Promise<void>>();
 
   /** @internal */
-  constructor(http: Http, group: string, ws: WebSocket, hello: any) {
+  constructor(http: Http, group: string, ws: WebSocket, hello: any, seated = true) {
     this.#http = http;
     this.groupId = group;
     this.#slot = hello.slot;
@@ -336,14 +337,16 @@ export class Call {
     this.#music = readMusic(hello.music);
     this.#proximity = typeof hello.prox === "boolean" ? hello.prox : null;
     for (const slot of this.#peers.keys()) if (slot !== this.#slot) this.#say(this.#crypto.announce(slot));
+    this.#seated = seated;
     // Someone without a place is not shown in the room.
-    this.sit();
+    if (seated) this.sit();
   }
 
   /** @internal */
-  static async join(http: Http, group: string, deafened = false): Promise<Call> {
+  static async join(http: Http, group: string, deafened = false, speakerOnly = false): Promise<Call> {
     http.need(Permission.JoinCalls);
-    const ws = await http.socket(`/call?g=${encode(group)}${deafened ? "&deaf=1" : ""}`);
+    if (speakerOnly) http.need(Permission.ManageRooms);
+    const ws = await http.socket(`/call?g=${encode(group)}${speakerOnly ? "&speaker=1" : deafened ? "&deaf=1" : ""}`);
     return new Promise((resolve, reject) => {
       let call: Call | null = null;
       const timer = setTimeout(() => ws.terminate(), 15_000);
@@ -357,7 +360,7 @@ export class Call {
           if (call) return call.#read(m);
           if (m.t !== "hello") return;
           clearTimeout(timer);
-          call = new Call(http, group, ws, m);
+          call = new Call(http, group, ws, m, !speakerOnly);
           resolve(call);
         } catch {
           // A message added by a later version of Nookup is ignored.
@@ -449,7 +452,7 @@ export class Call {
         this.#scene = readScene(m.id);
         // Everyone starts again from a seat of the new place.
         for (const p of this.#peers.values()) p.caller.position = null;
-        this.sit();
+        if (this.#seated) this.sit();
         return this.#tell({ name: "scene", scene: this.#scene });
       case "prox":
         this.#proximity = typeof m.v === "boolean" ? m.v : null;
