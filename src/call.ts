@@ -8,9 +8,6 @@ import { Audio, Decoder, Encoder, Pcm, SAMPLE_RATE, Video, Vp8, level, scale } f
 import type { Track, User } from "./models.js";
 import { Permission } from "./permissions.js";
 
-/** Volume of the speaker when nothing was playing: low enough to keep talking. */
-const START_VOLUME = 0.1;
-
 /** Places a room can show. */
 export const Scene = {
   Chillquarters: "chill",
@@ -96,7 +93,7 @@ function readMusic(m: any): Music | null {
   if (!m?.track?.src) return null;
   const playing = m.playing === true;
   const late = playing ? Math.max((m.now ?? 0) - (m.at ?? 0), 0) / 1000 : 0;
-  return { name: m.track.name ?? "", playing, looping: m.loop === true, position: (m.pos ?? 0) + late, volume: m.vol ?? START_VOLUME, src: m.track.src, id: m.track.id ?? "", readAt: performance.now() };
+  return { name: m.track.name ?? "", playing, looping: m.loop === true, position: (m.pos ?? 0) + late, volume: m.vol ?? 0.6, src: m.track.src, id: m.track.id ?? "", readAt: performance.now() };
 }
 
 /** What happens in the call. See `Call.events`. */
@@ -900,7 +897,7 @@ export class Call {
   /** Plays a track on the speaker of the room: a `BuiltinTrack`, or one of the bot's library (see `Http.uploadMusic`). Room managers only. */
   speakerPlay(track: Track | BuiltinTrack): void {
     const src = "src" in track ? track.src : `/api/music/${track.id}`;
-    this.#manage({ t: "music", m: { track: { src, name: track.name, id: track.id }, playing: true, loop: false, pos: 0, vol: this.#music?.volume ?? START_VOLUME } });
+    this.#manage({ t: "music", m: { track: { src, name: track.name, id: track.id }, playing: true, loop: false, pos: 0, vol: this.#music?.volume ?? 0.6 } });
   }
 
   /**
@@ -919,7 +916,7 @@ export class Call {
     if (!this.canManageRoom) throw new NotRoomManager();
     const playback = await this.play(audio), news = this.events();
     try {
-      this.#manage({ t: "music", m: { track: { src: "live", name, id: "", image }, playing: true, loop: false, pos: 0, vol: this.#music?.volume ?? START_VOLUME } });
+      this.#manage({ t: "music", m: { track: { src: "live", name, id: "", image }, playing: true, loop: false, pos: 0, vol: this.#music?.volume ?? 0.6 } });
     } catch (e) {
       this.#events.delete(news);
       playback.stop();
