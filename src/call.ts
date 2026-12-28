@@ -906,13 +906,17 @@ export class Call {
    *
    * It takes the place of `play`: a bot plays one sound at a time. The sound stops when something else is put on the speaker,
    * and the speaker stops when the sound ends. The room chief can pause it and change its volume.
+   *
+   * `image` is shown round in the middle of the disc instead of the bot's avatar, such as the logo of the radio: an `https` address
+   * of at most 1000 characters, to a PNG, JPEG, GIF, WebP or AVIF of at most 5 MB. A square one looks best.
+   * The avatar stays when the picture cannot be loaded.
    */
-  async speakerLive(name: string, audio: Audio | string): Promise<Playback> {
+  async speakerLive(name: string, audio: Audio | string, { image = "" }: { image?: string } = {}): Promise<Playback> {
     this.#http.need(Permission.ManageRooms);
     if (!this.canManageRoom) throw new NotRoomManager();
     const playback = await this.play(audio), news = this.events();
     try {
-      this.#manage({ t: "music", m: { track: { src: "live", name, id: "" }, playing: true, loop: false, pos: 0, vol: this.#music?.volume ?? 0.6 } });
+      this.#manage({ t: "music", m: { track: { src: "live", name, id: "", image }, playing: true, loop: false, pos: 0, vol: this.#music?.volume ?? 0.6 } });
     } catch (e) {
       this.#events.delete(news);
       playback.stop();
